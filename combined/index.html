@@ -52,6 +52,8 @@ td{padding:8px 14px;border-bottom:1px solid var(--bd)}th.n,td.n{text-align:right
 .rk{display:inline-block;min-width:58px;text-align:center;padding:1px 10px;border-radius:999px;background:color-mix(in srgb,var(--c) 20%,transparent);color:var(--ct);font-weight:700;font-variant-numeric:tabular-nums}
 .empty{text-align:center;color:var(--mut);padding:44px 10px}
 details.dp{margin-top:14px;color:var(--mut)}details.dp summary{cursor:pointer;font-weight:600}#dr{padding:8px 0;line-height:1.8}
+#dr .dw{appearance:none;border:0;background:none;padding:0;margin:0;color:var(--fg);font:inherit;cursor:pointer;text-decoration:underline dotted color-mix(in srgb,var(--mut) 70%,transparent);text-underline-offset:3px;border-radius:3px}
+#dr .dw:hover{color:var(--ac)}
 .hw{font-size:15px}
 mark{background:#ffd84d;color:#000;border-radius:4px;padding:0 3px}
 #tip,#det{background:var(--card);color:var(--fg);border:1px solid var(--bd);box-shadow:var(--sh)}
@@ -89,6 +91,7 @@ a:focus-visible,button:focus-visible,summary:focus-visible,.dz:focus-visible,th[
  <div class="ctl"><label class="t" for="n">Hide the most common</label><input type="number" id="n" min="0" max="60000" step="500" value="7000" aria-label="Adjusted rank threshold"><span class="t">words</span>
   <input type="range" id="r" min="0" max="60000" step="500" value="7000" aria-label="Adjusted rank threshold slider"><span class="chips" id="ch"></span></div>
  <div class="ctl"><label class="sw"><input type="checkbox" id="g" checked><i></i>Group word forms <span style="color:var(--mut)">(running, ran → run)</span></label>
+    <label class="sw"><input type="checkbox" id="po" checked><i></i>Show Pknown-only</label>
     <span class="sp"></span><button id="cp">Copy words</button><button id="csv">Download CSV</button></div>
 </div>
 
@@ -98,7 +101,7 @@ a:focus-visible,button:focus-visible,summary:focus-visible,.dz:focus-visible,th[
 <div class="empty" id="empty"></div>
 <details class="dp"><summary>Dropped words (names, informal speech, fragments)</summary><div id="dr"></div></details>
 
-<details class="dp"><summary>About the combined score</summary><div style="padding:8px 0;line-height:1.7;max-width:75ch">Adjusted rank = (COCA rank + 1) × [odds(m(R)) / odds(Pknown*)]^(0.3g) − 1, where odds(p) = p / (100 − p). The neutral point m(R) is the observed median Pknown for the word’s COCA rank, smoothly interpolated through medians from 99.55% at the top ranks to 82.71% above rank 40,000. Pknown* is clamped to 0.1–99.9% to prevent infinite adjustments. Pknown below m(R) increases difficulty; Pknown above it decreases difficulty. The concordance gate g prevents double-counting when both measurements agree. Agreement is measured around COCA rank 10,000 and its empirically derived neutral Pknown of 98.96%: when both signals fall on the same difficulty side, g smoothly approaches 0.2; when they contradict, g approaches 1. This fixed reference does not move with the hide-common control. For COCA-listed words, missing Pknown values use m(R), so they receive no adjustment. Words absent from COCA but present in prevalence use the inverse neutral curve with no second adjustment; smooth exponential saturation eases extreme estimates toward ranks 1 and 60,000. Their COCA column is blank and their adjusted ranks are marked ≈. Words missing from both sources remain dropped. COCA alone controls grouping and spelling correction. Prevalence data: Brysbaert, Mandera, McCormick &amp; Keuleers (2019), 61,852 case-normalized entries from the official supplementary workbook. <a href="https://doi.org/10.3758/s13428-018-1077-9" target="_blank" rel="noopener noreferrer">View the prevalence study</a>.</div></details>
+<details class="dp"><summary>About the combined score</summary><div style="padding:8px 0;line-height:1.7;max-width:75ch">Adjusted rank = (COCA rank + 1) × [odds(m(R)) / odds(Pknown*)]^(0.3g) − 1, where odds(p) = p / (100 − p). The neutral point m(R) is the observed median Pknown for the word’s COCA rank, smoothly interpolated through medians from 99.55% at the top ranks to 82.71% above rank 40,000. Pknown* is clamped to 0.1–99.9% to prevent infinite adjustments. Pknown below m(R) increases difficulty; Pknown above it decreases difficulty. The concordance gate g prevents double-counting when both measurements agree. Agreement is measured around COCA rank 10,000 and its empirically derived neutral Pknown of 98.96%: when both signals fall on the same difficulty side, g smoothly approaches 0.2; when they contradict, g approaches 1. This fixed reference does not move with the hide-common control. For COCA-listed words, missing Pknown values use m(R), so they receive no adjustment. Words absent from COCA but present in prevalence use the inverse neutral curve with no second adjustment; smooth exponential saturation eases extreme estimates toward ranks 1 and 60,000. Their COCA column is blank, and the Show Pknown-only toggle can hide them. Words missing from both sources remain dropped. COCA alone controls grouping and spelling correction. Prevalence data: Brysbaert, Mandera, McCormick &amp; Keuleers (2019), 61,852 case-normalized entries from the official supplementary workbook. <a href="https://doi.org/10.3758/s13428-018-1077-9" target="_blank" rel="noopener noreferrer">View the prevalence study</a>.</div></details>
 </div>
 <div id="tip" hidden></div>
 <div id="det" hidden></div>
@@ -261,18 +264,18 @@ function occ(d,limit,pin){const n=d.o.length,list=d.o.slice(0,limit||n);
  return list.map(ci=>`<div class="oc"><span class="tm" ${pin?`data-c="${ci}"`:""}>${when(ci)}</span>${snip(CUES[ci].text,d)}</div>`).join("")+(limit&&n>limit?`<div><i>…and ${n-limit} more lines — click the row to pin them all</i></div>`:"")}
 function pin(d){const det=$("det");det.hidden=false;
  det.innerHTML=occ(d,0,true)+(CUES.some(c=>c.t!=null)?`<div style="opacity:.6;margin-top:6px;font-size:12px">Click a time to copy its subtitle line.</div>`:"")}
-function render(){const T=+$("n").value,A=ALPHA;
- view=data.filter(d=>(d.r!=null||d.p!=null)&&!d.inf&&effective(d,A)>T);
+function render(){const T=+$("n").value,A=ALPHA,PO=$("po").checked;
+ view=data.filter(d=>(d.r!=null||(PO&&d.p!=null))&&!d.inf&&effective(d,A)>T);
  const val={word:d=>d.w,count:d=>d.c,first:d=>d.o[0],rank:d=>d.r,prev:d=>d.p??-1,score:d=>effective(d,A)}[sk];
  view.sort((a,b)=>{const x=val(a),y=val(b);return(typeof x=="string"?x.localeCompare(y):x-y)*sd||(sk=="first"?a.i-b.i:a.w.localeCompare(b.w))});
  document.querySelectorAll("#th th[data-k]").forEach(h=>{h.classList.toggle("on",h.dataset.k==sk);h.classList.toggle("asc",sd>0);h.setAttribute("aria-sort",h.dataset.k==sk?(sd>0?"ascending":"descending"):"none")});
- const hid=data.filter(d=>(d.r!=null||d.p!=null)&&!d.inf&&effective(d,A)<=T).length,dr=data.filter(d=>(d.r==null&&d.p==null)||d.inf);
+ const hid=data.filter(d=>(d.r!=null||(PO&&d.p!=null))&&!d.inf&&effective(d,A)<=T).length,dr=data.filter(d=>(d.r==null&&(!PO||d.p==null))||d.inf);
  $("stats").innerHTML=data.length?`<span class="pill"><b>${CUES.length}</b> lines</span><span class="pill"><b>${data.length}</b> unique words</span><span class="pill"><b>${hid}</b> hidden (adjusted rank ≤ ${T})</span><span class="pill"><b>${dr.length}</b> dropped</span><span class="pill hi"><b>${view.length}</b> showing</span>`:"";
  $("empty").textContent=data.length?(view.length?"":"Every word is hidden at this threshold. Lower the number above to see more."):"Drop a subtitle file above, or paste some text, to get started.";
  $("empty").hidden=!!view.length;$("tw").hidden=!view.length;
- const L=a=>a.map(d=>esc(d.w)+(d.c>1?"×"+d.c:"")).join(", ")||"—";
- $("dr").innerHTML=data.length?`<b>Informal speech:</b> ${L(dr.filter(d=>d.inf))}<br><b>Not in COCA or prevalence (names, fragments, unknown):</b> ${L(dr.filter(d=>!d.r&&!d.inf))}`:"";
- $("tb").innerHTML=view.map((d,i)=>{const ar=effective(d,A);return `<tr class="b${band(ar)}" data-i="${i}" tabindex="0" aria-label="Show occurrences of ${esc(d.w)}"><td>${i+1}</td><td>${esc(d.w)}</td><td>${esc([...d.f.entries()].sort((a,b)=>b[1]-a[1]).map(x=>x[0]).join(", "))}</td><td class="n">${d.c}</td><td class="n">${when(d.o[0])}</td><td class="n">${d.r==null?"—":d.r}</td><td class="n">${d.p==null?"—":d.p.toFixed(1)+"%"}</td><td class="n"><span class="rk">${d.r==null?"≈":""}${Math.round(ar)}</span></td></tr>`}).join("")}
+ const L=a=>a.map(d=>`<button type="button" class="dw" data-i="${d.i}" title="Show occurrences of ${esc(d.w)}">${esc(d.w)}${d.c>1?"×"+d.c:""}</button>`).join(", ")||"—";
+ $("dr").innerHTML=data.length?`<b>Informal speech:</b> ${L(dr.filter(d=>d.inf))}${PO?"":`<br><b>Pknown-only (hidden):</b> ${L(dr.filter(d=>d.r==null&&d.p!=null&&!d.inf))}`}<br><b>Not in COCA or prevalence (names, fragments, unknown):</b> ${L(dr.filter(d=>d.r==null&&d.p==null&&!d.inf))}`:"";
+ $("tb").innerHTML=view.map((d,i)=>{const ar=effective(d,A);return `<tr class="b${band(ar)}" data-i="${i}" tabindex="0" aria-label="Show occurrences of ${esc(d.w)}"><td>${i+1}</td><td>${esc(d.w)}</td><td>${esc([...d.f.entries()].sort((a,b)=>b[1]-a[1]).map(x=>x[0]).join(", "))}</td><td class="n">${d.c}</td><td class="n">${when(d.o[0])}</td><td class="n">${d.r==null?"—":d.r}</td><td class="n">${d.p==null?"—":d.p.toFixed(1)+"%"}</td><td class="n"><span class="rk">${Math.round(ar)}</span></td></tr>`}).join("")}
 function chips(){$("src").innerHTML=sources.map((s,i)=>`<span class="chip">${esc(s.name)}<button data-x="${i}" aria-label="Remove ${esc(s.name)}">✕</button></span>`).join("")}
 function build(){CUES=[];names=[];const all=[...sources],p=$("t").value.trim();if(p)all.push({name:"pasted text",raw:p});
  all.forEach((s,i)=>{names.push(s.name);for(const c of s.cues||parseSubs(s.raw,i))CUES.push({f:i,t:c.t,text:c.text})});data=analyse($("g").checked);chips();render()}
@@ -284,7 +287,7 @@ $("src").onclick=e=>{const x=e.target.dataset.x;if(x!=null){sources.splice(+x,1)
 ["dragover","dragenter"].forEach(ev=>document.addEventListener(ev,e=>{e.preventDefault();document.body.classList.add("drop")}));
 ["dragleave","drop"].forEach(ev=>document.addEventListener(ev,e=>{e.preventDefault();document.body.classList.remove("drop")}));
 document.addEventListener("drop",e=>{if(e.dataTransfer.files.length)addFiles(e.dataTransfer.files)});
-$("go").onclick=()=>{build();$("pd").open=false};$("t").oninput=()=>{const n=$("t").value.length;$("pl").textContent=n?`(${n.toLocaleString()} characters)`:""};$("g").onchange=build;
+$("go").onclick=()=>{build();$("pd").open=false};$("t").oninput=()=>{const n=$("t").value.length;$("pl").textContent=n?`(${n.toLocaleString()} characters)`:""};$("g").onchange=build;$("po").onchange=render;
 $("th").onclick=e=>{const k=e.target.dataset&&e.target.dataset.k;if(!k)return;if(k==sk)sd=-sd;else{sk=k;sd=k=="word"||k=="first"?1:-1}render()};
 $("n").oninput=()=>{$("r").value=$("n").value;render()};$("r").oninput=()=>{$("n").value=$("r").value;render()};
 [3000,5000,7000,10000,20000,30000,40000].forEach(v=>{const b=document.createElement("button");b.textContent=v/1000+"k";b.onclick=()=>{$("n").value=$("r").value=v;render()};$("ch").appendChild(b)});
@@ -294,8 +297,14 @@ tb.onmousemove=e=>{const tr=e.target.closest("tr");if(!tr){tip.hidden=true;retur
  if(tip.dataset.i!==tr.dataset.i){const d=view[+tr.dataset.i];tip.innerHTML=`<span class="hw">${esc(d.w)}</span> · ${d.r==null?"Pknown-implied estimate":`COCA #${d.r} · neutral ${neutralP(d.r).toFixed(1)}%`} · Pknown ${d.p==null?"—":d.p.toFixed(1)+"%"} · ${d.o.length} line${d.o.length>1?"s":""}`+occ(d,8);tip.dataset.i=tr.dataset.i}
  tip.hidden=false;tip.style.left=Math.max(6,Math.min(e.clientX+16,innerWidth-tip.offsetWidth-10))+"px";tip.style.top=Math.max(6,Math.min(e.clientY+16,innerHeight-tip.offsetHeight-10))+"px"};
 tb.onmouseleave=()=>{tip.hidden=true;tip.dataset.i=""};
+$("dr").onmousemove=e=>{const b=e.target.closest(".dw");if(!b){tip.hidden=true;tip.dataset.i="";return}
+ const d=data[+b.dataset.i],key="drop-"+b.dataset.i;
+ if(tip.dataset.i!==key){tip.innerHTML=`<span class="hw">${esc(d.w)}</span> · ${d.o.length} line${d.o.length>1?"s":""}`+occ(d,8);tip.dataset.i=key}
+ tip.hidden=false;tip.style.left=Math.max(6,Math.min(e.clientX+16,innerWidth-tip.offsetWidth-10))+"px";tip.style.top=Math.max(6,Math.min(e.clientY+16,innerHeight-tip.offsetHeight-10))+"px"};
+$("dr").onmouseleave=()=>{tip.hidden=true;tip.dataset.i=""};
+$("dr").onclick=e=>{const b=e.target.closest(".dw");if(b)pin(data[+b.dataset.i])};
 tb.onclick=e=>{const tr=e.target.closest("tr");if(tr)pin(view[+tr.dataset.i])};
-document.addEventListener("click",e=>{const det=$("det");if(!det.hidden&&!e.target.closest("#det")&&!e.target.closest("#tb tr"))det.hidden=true});
+document.addEventListener("click",e=>{const det=$("det");if(!det.hidden&&!e.target.closest("#det")&&!e.target.closest("#tb tr")&&!e.target.closest("#dr .dw"))det.hidden=true});
 $("det").onclick=async e=>{const el=e.target.closest(".tm[data-c]");if(!el)return;const text=CUES[+el.dataset.c]?.text;if(!text)return;const ok=await copyText(text);if(ok){el.classList.add("ok");setTimeout(()=>el.classList.remove("ok"),700)}};
 $("csv").onclick=()=>{const q=s=>'"'+String(s).replace(/"/g,'""')+'"',A=ALPHA;
  const rows=[["Word","Forms","Count","COCA rank","Known by (%)","Neutral Pknown (%)","Concordance gate","Adjusted rank","First seen","All times"],...view.map(d=>[d.w,[...d.f.keys()].join(" "),d.c,d.r==null?"":d.r,d.p==null?"":d.p.toFixed(2),d.r==null?"":neutralP(d.r).toFixed(2),d.r==null||d.p==null?"":d.g.toFixed(4),effective(d,A).toFixed(2),fmt(CUES[d.o[0]].t),d.o.map(ci=>(names.length>1?names[CUES[ci].f]+" ":"")+fmt(CUES[ci].t)).join(" ")])];
