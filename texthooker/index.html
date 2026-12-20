@@ -524,7 +524,7 @@ document.documentElement.dataset.theme = resolveTheme();
 
 <div id="empty">
     <strong>Waiting for text</strong>
-    Lines from the texthooker server appear here. You can also type or paste a line above.
+    Captions from YouTube or mpv will appear here. You can also type or paste a line above.
 </div>
 
 <button id="bottomButton" type="button" aria-label="Jump to the latest line">
@@ -838,26 +838,20 @@ inputBar.addEventListener("keydown", (event) => {
     }
 });
 
-/* ---------- Connection to the Python SSE server ---------- */
-const events = new EventSource("/events");
-
-events.onopen = function () {
-    console.log("Connected to texthooker server.");
-};
-
-events.onmessage = function (event) {
-    const text = event.data.trim();
-
-    if (!text) {
+/* ---------- Receive captions from the Chrome extension ---------- */
+window.addEventListener("message", (event) => {
+    if (event.source !== window || event.origin !== location.origin ||
+        event.data?.source !== "texthooker-native-bridge") {
         return;
     }
 
-    addLine(text);
-};
+    if (event.data.type !== "CAPTION" || typeof event.data.text !== "string") {
+        return;
+    }
 
-events.onerror = function () {
-    console.log("Connection to texthooker server lost.");
-};
+    const text = event.data.text.trim();
+    if (text) addLine(text);
+});
 
 /* Chrome throttles background tabs, so refresh the scroll position when coming back. */
 document.addEventListener("visibilitychange", () => {
