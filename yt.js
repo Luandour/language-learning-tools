@@ -38,13 +38,17 @@
       .filter(c => c.text);
     return cues.length ? cues.map((c, i) => `${i + 1}\n${stamp(c.t)} --> ${stamp(c.t + c.d)}\n${c.text}`).join("\n\n") : null;
   };
-  document.addEventListener("paste", e => {
-    const box = e.target, srt = box.tagName === "TEXTAREA" && xmlToSrt(e.clipboardData.getData("text"));
+  // Watch the box itself, not the paste event: iPhone doesn't always give the script the clipboard text.
+  const convertBox = e => {
+    const t = e.target.tagName === "TEXTAREA" ? e.target : document.querySelector("textarea");
+    const srt = t && xmlToSrt(t.value);
     if (!srt) return;
-    e.preventDefault();
-    box.value = srt;
-    box.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+    t.value = srt;
+    say("Converted the XML captions.");
+    if (e.type !== "input") t.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  document.addEventListener("input", convertBox, true);
+  document.addEventListener("click", e => { if (e.target.closest("button")) convertBox(e) }, true);
   if (input.accept) input.accept += ",.xml";
   input.addEventListener("change", async e => {
     const file = input.files[0];
