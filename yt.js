@@ -28,6 +28,35 @@
   $("ys").hidden = !!worker();
 
   const stamp = t => new Date(Math.round(t * 1000)).toISOString().slice(11, 23).replace(".", ",");
+  // The iPhone Shortcut returns YouTube's XML captions; turn them into .srt when pasted or imported.
+  const xmlToSrt = raw => {
+    if (!/^\s*(<\?xml[^>]*>\s*)?<transcript[\s>]/.test(raw)) return null;
+    const area = document.createElement("textarea");
+    const decode = s => { area.innerHTML = s; return area.value };   // entities are escaped twice
+    const cues = [...new DOMParser().parseFromString(raw, "text/xml").querySelectorAll("text")]
+      .map(n => ({ t: +n.getAttribute("start") || 0, d: +n.getAttribute("dur") || 0, text: decode(n.textContent).replace(/\s+/g, " ").trim() }))
+      .filter(c => c.text);
+    return cues.length ? cues.map((c, i) => `${i + 1}\n${stamp(c.t)} --> ${stamp(c.t + c.d)}\n${c.text}`).join("\n\n") : null;
+  };
+  document.addEventListener("paste", e => {
+    const box = e.target, srt = box.tagName === "TEXTAREA" && xmlToSrt(e.clipboardData.getData("text"));
+    if (!srt) return;
+    e.preventDefault();
+    box.value = srt;
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  if (input.accept) input.accept += ",.xml";
+  input.addEventListener("change", async e => {
+    const file = input.files[0];
+    if (!file || !/\.xml$/i.test(file.name)) return;
+    e.stopImmediatePropagation();          // keep the page from reading the raw XML
+    const srt = xmlToSrt(await file.text());
+    if (!srt) return say("⚠ That XML file isn't a YouTube transcript.");
+    const dt = new DataTransfer();
+    dt.items.add(new File([srt], file.name.replace(/\.xml$/i, ".srt")));
+    input.files = dt.files;
+    input.dispatchEvent(new Event("change"));
+  }, true);
   async function run() {
     const id = videoId($("yu").value);
     if (!id) return say("⚠ That doesn't look like a YouTube video link.");
