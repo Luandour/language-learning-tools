@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Luandour’s Language Learning Tools</title>
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png"><link rel="icon" type="image/png" sizes="512x512" href="icon-512.png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="Rare Words">
+<title>Rare Word Finder</title>
 <style>
 :root{color-scheme:light dark;--bg:#f3f5fb;--card:#fff;--fg:#1b2133;--mut:#6a7389;--bd:#e2e6f0;--ac:#5b4bdb;--ac2:#0aa5c9;--sh:0 1px 2px #1b213312,0 10px 30px #1b21331c}
 @media(prefers-color-scheme:dark){:root{--bg:#0d111f;--card:#161b2e;--fg:#e9ecf7;--mut:#97a0ba;--bd:#273050;--ac:#8b7dff;--ac2:#35c8e8;--sh:0 1px 2px #0007,0 10px 32px #0008}}
@@ -24,35 +25,29 @@ a.card:focus-visible{outline:3px solid var(--ac);outline-offset:3px}
 footer{margin-top:44px;color:var(--mut);font-size:13px;max-width:640px}
 </style></head><body>
 <div class="wrap">
- <h1>Luandour’s Language Learning Tools</h1>
- <p class="sub">Small, free tools for studying languages from real material. Find the rarest words in subtitles and transcripts, or read Japanese and Chinese text line by line in a clean reader.</p>
+ <h1>Rare Word Finder</h1>
+ <p class="sub">Import subtitle files or paste a transcript, hide the words you already know, and see the rarest ones first, with the times they are said.</p>
  <div class="grid">
   <a class="card" href="coca/">
-   <span class="tag">Rare Word Finder · English</span>
+   <span class="tag">English</span>
    <span class="big">COCA</span>
    <p>Ranks words with a 60,000-word COCA frequency list. Opens instantly.</p>
    <div class="dots"><i style="background:#e5484d"></i><i style="background:#f76808"></i><i style="background:#c99700"></i><i style="background:#2a9d68"></i><i style="background:#8e4ec6"></i></div>
    <span class="go">Open the English tool</span>
   </a>
   <a class="card" href="combined/">
-   <span class="tag">Rare Word Finder · English</span>
+   <span class="tag">English</span>
    <span class="big">COCA + Prevalence</span>
    <p>Uses COCA as the main scale, with rank-conditioned Pknown adjustments that shrink when both signals agree.</p>
    <div class="dots"><i style="background:#e5484d"></i><i style="background:#f76808"></i><i style="background:#c99700"></i><i style="background:#2a9d68"></i><i style="background:#8e4ec6"></i></div>
    <span class="go">Open the combined tool</span>
   </a>
   <a class="card" href="japanese/">
-   <span class="tag">Rare Word Finder · 日本語</span>
+   <span class="tag">日本語</span>
    <span class="big">Japanese</span>
    <p>Puts words in dictionary form and ranks them with the JPDB frequency list, with readings.</p>
    <p class="note">The first visit downloads about 20 MB (the dictionary); after that it is cached.</p>
    <span class="go">Open the Japanese tool</span>
-  </a>
-  <a class="card" href="texthooker/">
-   <span class="tag">Reader · 日本語 / 中文</span>
-   <span class="big">Texthooker</span>
-   <p>Paste or hook text one line at a time and read it in a large, clean layout. Choose the font, size, spacing and kanji style, and add your own lookup sites.</p>
-   <span class="go">Open the texthooker</span>
   </a>
  </div>
  <footer>Everything runs in your browser; your files are never uploaded.</footer>
