@@ -1,7 +1,8 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png"><link rel="icon" type="image/png" sizes="512x512" href="../icon-512.png"><link rel="apple-touch-icon" href="../apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="Rare Words">
 <title>COCA + Prevalence Rare Word Finder</title>
-<link rel="icon" href="data:,">
+
 <style>
 :root{color-scheme:light dark;--bg:#f3f5fb;--card:#fff;--fg:#1b2133;--mut:#5d6578;--bd:#e2e6f0;--ac:#5b4bdb;--ac2:#0aa5c9;--btn2:#087d99;--bt:#fff;--sh:0 1px 2px #1b213312,0 10px 30px #1b21331c}
 @media(prefers-color-scheme:dark){:root{--bg:#0d111f;--card:#161b2e;--fg:#e9ecf7;--mut:#97a0ba;--bd:#273050;--ac:#8b7dff;--ac2:#35c8e8;--btn2:#35c8e8;--bt:#0d111f;--sh:0 1px 2px #0007,0 10px 32px #0008}}
@@ -315,4 +316,4 @@ $("th").onkeydown=e=>{if((e.key==="Enter"||e.key===" ")&&e.target.dataset.k){e.p
 document.querySelectorAll("#th th[data-k]").forEach(h=>{h.tabIndex=0});
 tb.onkeydown=e=>{const tr=e.target.closest("tr");if(tr&&(e.key==="Enter"||e.key===" ")){e.preventDefault();pin(view[+tr.dataset.i])}};
 document.addEventListener("keydown",e=>{if(e.key==="Escape"){tip.hidden=true;$("det").hidden=true}});
-</script><script src="../yt.js"></script></body></html>
+</script><script src="../yt.js"></script><script src="../mobile.js"></script></body></html>
