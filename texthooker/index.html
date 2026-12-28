@@ -3,7 +3,6 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png"><link rel="icon" type="image/png" sizes="512x512" href="../icon-512.png"><link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <title>Texthooker</title>
 
 <!-- Fonts load from Google Fonts when online; the stacks below fall back to system fonts when offline. -->
@@ -525,7 +524,7 @@ document.documentElement.dataset.theme = resolveTheme();
 
 <div id="empty">
     <strong>Waiting for text</strong>
-    Captions from YouTube or mpv will appear here. You can also type or paste a line above.
+    Captions from YouTube, mpv or Yoru appear here. You can also type or paste a line above.
 </div>
 
 <button id="bottomButton" type="button" aria-label="Jump to the latest line">
@@ -839,20 +838,74 @@ inputBar.addEventListener("keydown", (event) => {
     }
 });
 
-/* ---------- Receive captions from the Chrome extension ---------- */
+/* ---------- Incoming lines ---------- */
+
+/* 1. Desktop browser extension (YouTube captions / mpv) via the page bridge. */
 window.addEventListener("message", (event) => {
-    if (event.source !== window || event.origin !== location.origin ||
-        event.data?.source !== "texthooker-native-bridge") {
-        return;
-    }
-
-    if (event.data.type !== "CAPTION" || typeof event.data.text !== "string") {
-        return;
-    }
-
-    const text = event.data.text.trim();
-    if (text) addLine(text);
+    if (event.source !== window || event.origin !== location.origin) return;
+    const data = event.data;
+    if (!data || data.source !== "texthooker-native-bridge" || data.type !== "CAPTION") return;
+    if (typeof data.text === "string") addLine(data.text);
 });
+
+/* 2. Relay (Cloudflare Worker): used when the URL has ?relay=...&t=... (iPad / Orion). */
+(function () {
+    const params = new URLSearchParams(location.search);
+    const relay = params.get("relay");
+    const token = params.get("t");
+    if (!relay || !token) return;
+
+    const base = relay.replace(/\/$/, "");
+    const storageKey = "relayLastId:" + token.slice(0, 8);
+    let socket = null;
+    let lastId = null;
+
+    try {
+        const saved = localStorage.getItem(storageKey);
+        if (saved !== null) lastId = Number(saved);
+    } catch (e) {}
+
+    function saveLastId() {
+        try { localStorage.setItem(storageKey, String(lastId)); } catch (e) {}
+    }
+
+    function take(item) {
+        if (lastId !== null && item.id <= lastId) return;   // already shown
+        lastId = item.id;
+        saveLastId();
+        addLine(item.text);
+    }
+
+    function catchUp() {
+        const url = base + "/history?t=" + encodeURIComponent(token) +
+            (lastId === null ? "" : "&since=" + lastId);
+        fetch(url)
+            .then((r) => r.json())
+            .then((d) => {
+                if (lastId === null) { lastId = d.latest; saveLastId(); return; }  // first visit: start from now
+                (d.items || []).forEach(take);
+            })
+            .catch(() => {});
+    }
+
+    function connect() {
+        if (socket && socket.readyState < 2) return;
+        socket = new WebSocket(base.replace(/^http/, "ws") + "/ws?t=" + encodeURIComponent(token));
+        socket.onopen = catchUp;
+        socket.onmessage = (e) => {
+            if (e.data === "pong") return;
+            try { take(JSON.parse(e.data)); } catch (x) {}
+        };
+        socket.onclose = () => setTimeout(connect, 2000);
+        socket.onerror = () => { try { socket.close(); } catch (e) {} };
+    }
+
+    connect();
+    setInterval(() => { if (socket && socket.readyState === 1) socket.send("ping"); }, 25000);
+    document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) { connect(); catchUp(); }
+    });
+})();
 
 /* Chrome throttles background tabs, so refresh the scroll position when coming back. */
 document.addEventListener("visibilitychange", () => {
