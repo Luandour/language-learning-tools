@@ -9,7 +9,7 @@ Home page: `index.html` (pick a tool).
 
 **Texthooker** (read Japanese/Chinese text line by line; font, size, spacing, kanji style and custom lookup sites)
 - `texthooker/` for PC. Receives captions from YouTube and mpv through the desktop browser extension and Windows native host.
-- `texthooker-ipad/` for iPad. Receives lines from a relay (a small Cloudflare Worker) that Yoru or a YouTube extension sends to. Enter the relay address and token in the page once; they are saved in the browser. The relay is deployed separately and is not part of this repository.
+- `texthooker-ipad/` for iPad (Orion). Lines from Yoru (an mpv script) and YouTube go to a small relay (a Cloudflare Worker) and are shown here by the "Texthooker for Orion" browser extension. The relay and the extension are deployed separately and are not part of this repository.
 
 Everything in the rare-word tools runs in the browser; no file is uploaded. Hosted with GitHub Pages (Settings -> Pages -> Deploy from a branch -> main / root).
 
