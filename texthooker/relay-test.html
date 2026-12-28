@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Relay test</title>
+<style>
+body{font:16px/1.5 system-ui,sans-serif;margin:16px;background:#111;color:#eee}
+button{font:inherit;padding:10px 14px;margin:4px 6px 4px 0;border-radius:10px;border:0;background:#5b4bdb;color:#fff}
+pre{white-space:pre-wrap;word-break:break-all;background:#000;padding:12px;border-radius:10px}
+</style></head><body>
+<h2>Relay test</h2>
+<p>Open this page with <code>?relay=WORKER-ADDRESS&amp;t=TOKEN</code> on the end, same as the texthooker link.</p>
+<button id="send">Send "hello"</button><button id="hist">Show history</button><button id="reset">Clear saved position</button>
+<pre id="log"></pre>
+<script>
+var log = document.getElementById("log");
+function out(s) { log.textContent += new Date().toLocaleTimeString() + "  " + s + "\n"; }
+var p = new URLSearchParams(location.search);
+var relay = p.get("relay"), token = p.get("t");
+if (!relay || !token) { out("MISSING ?relay= or &t= in the address"); }
+else {
+  var base = relay.replace(/\/$/, "");
+  out("relay: " + base);
+  out("token starts: " + token.slice(0, 4) + "... (length " + token.length + ")");
+  try { out("saved position: " + localStorage.getItem("relayLastId:" + token.slice(0, 8))); } catch (e) { out("localStorage error: " + e); }
+
+  fetch("index.html", { cache: "no-store" }).then(function (r) { return r.text(); }).then(function (t) {
+    out("texthooker/index.html on this site: " + (t.indexOf("relayLastId") >= 0 ? "NEW version (has relay code)" : "OLD version (no relay code)"));
+  }).catch(function (e) { out("could not read index.html: " + e); });
+
+  function history() {
+    fetch(base + "/history?t=" + encodeURIComponent(token) + "&since=0").then(function (r) {
+      out("history HTTP " + r.status); return r.text();
+    }).then(function (t) { out("history: " + t.slice(0, 300)); }).catch(function (e) { out("history failed: " + e); });
+  }
+  history();
+
+  var ws = new WebSocket(base.replace(/^http/, "ws") + "/ws?t=" + encodeURIComponent(token));
+  ws.onopen = function () { out("WEBSOCKET OPEN"); };
+  ws.onmessage = function (e) { out("RECEIVED: " + e.data); };
+  ws.onerror = function () { out("websocket error"); };
+  ws.onclose = function (e) { out("websocket closed, code " + e.code); };
+
+  document.getElementById("send").onclick = function () {
+    fetch(base + "/push?t=" + encodeURIComponent(token) + "&q=" + encodeURIComponent("hello " + Date.now()), { mode: "no-cors" })
+      .then(function () { out("sent hello"); }).catch(function (e) { out("send failed: " + e); });
+  };
+  document.getElementById("hist").onclick = history;
+  document.getElementById("reset").onclick = function () {
+    try { localStorage.removeItem("relayLastId:" + token.slice(0, 8)); out("saved position cleared"); } catch (e) { out("error: " + e); }
+  };
+}
+</script></body></html>
