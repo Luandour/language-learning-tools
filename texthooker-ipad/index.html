@@ -438,15 +438,9 @@ document.documentElement.dataset.theme = resolveTheme();
     }
     #connPill:hover { background: var(--surface-hover); color: var(--text); }
     #connPill .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--text-muted); }
-    #connPill[data-mode="ws"] .dot, #connPill[data-mode="ext"] .dot { background: #3ecf8e; }
-    #connPill[data-mode="poll"] .dot, #connPill[data-mode="frame"] .dot, #connPill[data-mode="reload"] .dot { background: #f5b942; }
-    #connPill[data-mode="off"] .dot { background: #ef5350; }
-    .connInput {
-        display: block; width: 100%; margin: 4px 0 10px; padding: 11px 12px;
-        background: var(--bg-deep); color: var(--text);
-        border: 1px solid var(--border); border-radius: 10px;
-        font: 16px var(--ui-font);
-    }
+    #connPill[data-mode="ok"] .dot { background: #3ecf8e; }
+    #connPill[data-mode="wait"] .dot { background: #f5b942; }
+    #connPill[data-mode="err"] .dot { background: #ef5350; }
     .connActions { display: flex; flex-wrap: wrap; gap: 8px; }
     .connActions button {
         padding: 11px 16px; border-radius: 10px; border: 1px solid var(--border);
@@ -454,7 +448,6 @@ document.documentElement.dataset.theme = resolveTheme();
         font: 600 15px var(--ui-font); cursor: pointer;
     }
     #connMsg { min-height: 1.3em; }
-    .connLink { display: none; margin-top: 6px; color: var(--accent); font: 600 15px var(--ui-font); }
     #settings { max-height: calc(100dvh - 96px); -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
     @media (max-width: 560px) { #connPillText { display: none; } }
     @media (pointer: coarse) {
@@ -476,8 +469,8 @@ document.documentElement.dataset.theme = resolveTheme();
         aria-label="Add a line of text"
     >
 
-    <button id="connPill" type="button" aria-label="Connection status" data-mode="none">
-        <span class="dot"></span><span id="connPillText">Not set up</span>
+    <button id="connPill" type="button" aria-label="Connection status" data-mode="wait">
+        <span class="dot"></span><span id="connPillText">Waiting for extension</span>
     </button>
 
     <button id="themeToggle" class="iconBtn" type="button" aria-label="Switch between light and dark" title="Light / dark">
@@ -500,22 +493,15 @@ document.documentElement.dataset.theme = resolveTheme();
 <section id="settings" aria-label="Text settings">
 
     <div class="group" id="connGroup">
-        <span class="groupLabel">Connection to your relay</span>
-        <div id="relayRow">
-            <label class="hint" for="relayInput">Relay address</label>
-            <input id="relayInput" class="connInput" type="url" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://texthooker-relay.NAME.workers.dev">
-        </div>
-        <label class="hint" for="tokenInput">Token</label>
-        <input id="tokenInput" class="connInput" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Your secret token">
+        <span class="groupLabel">Connection</span>
+        <p class="hint">Lines from Yoru and YouTube arrive through the Texthooker for Orion extension. Nothing to set up here.</p>
         <div class="connActions">
-            <button id="connectBtn" type="button">Connect</button>
-            <button id="replayBtn" type="button">Show last 10 lines</button>
+            <button id="replayBtn" type="button">Load last 10 lines</button>
         </div>
         <p class="hint" id="connMsg"></p>
-        <a class="connLink" id="liveLink" href="#">Open reload mode (for browsers that block the live connection)</a>
     </div>
 
-    <div class="group">
+<div class="group">
         <span class="groupLabel">Theme</span>
         <div class="segmented" id="themeOptions" role="group" aria-label="Theme">
             <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
@@ -582,7 +568,7 @@ document.documentElement.dataset.theme = resolveTheme();
 
 <div id="empty">
     <strong>Waiting for text</strong>
-    Lines from Yoru or YouTube appear here once the relay is connected (tap the status button at the top). You can also type or paste a line above.
+    Lines from Yoru and YouTube appear here. The status button at the top shows the connection. You can also type or paste a line above.
 </div>
 
 <button id="bottomButton" type="button" aria-label="Jump to the latest line">
@@ -896,36 +882,19 @@ inputBar.addEventListener("keydown", (event) => {
     }
 });
 
-/* ---------- Incoming lines (relay) ---------- */
-
-/* ---------- Relay connection (iPad) ---------- */
+/* ---------- Incoming lines (from the Texthooker for Orion extension) ---------- */
 (function () {
-    const CONFIG_KEY = "texthookerRelayConfig";
     const pill = document.getElementById("connPill");
     const pillText = document.getElementById("connPillText");
-    const relayRow = document.getElementById("relayRow");
-    const relayInput = document.getElementById("relayInput");
-    const tokenInput = document.getElementById("tokenInput");
-    const connectBtn = document.getElementById("connectBtn");
-    const replayBtn = document.getElementById("replayBtn");
     const connMsg = document.getElementById("connMsg");
-    const settingsPanel = document.getElementById("settings");
-    const settingsBtn = document.getElementById("settingsToggle");
-    const liveLink = document.getElementById("liveLink");
-    const PRE = window.__RELAY_LIVE__ || null;   // lines embedded by the Worker in reload mode
-    const LIVE_KEY = "texthookerLiveReload";
-    const loadedAt = Date.now();
+    const replayBtn = document.getElementById("replayBtn");
     const baseTitle = document.title;
-    const onWorker = location.hostname.endsWith(".workers.dev");
+    const KEY = "texthookerLastId";
 
     const LABELS = {
-        ws:    ["\u25CF", "Live"],
-        poll:  ["\u25D0", "Polling"],
-        frame: ["\u25D1", "Frame mode"],
-        ext:   ["\u25C6", "Extension"],
-        off:   ["\u25CB", "Offline"],
-        reload:["\u25D4", "Reload mode"],
-        none:  ["\u25CB", "Not set up"]
+        ok:   ["\u25C6", "Connected"],
+        wait: ["\u25D0", "Waiting for extension"],
+        err:  ["\u25CB", "Problem"]
     };
     function setStatus(mode) {
         pill.dataset.mode = mode;
@@ -934,268 +903,56 @@ inputBar.addEventListener("keydown", (event) => {
     }
     function say(text) { connMsg.textContent = text || ""; }
 
-    function loadConfig() {
-        let cfg = {};
-        try { cfg = JSON.parse(localStorage.getItem(CONFIG_KEY) || "{}") || {}; } catch (e) {}
-        const p = new URLSearchParams(location.search);
-        if (p.get("relay")) cfg.relay = p.get("relay");
-        if (p.get("t")) cfg.token = p.get("t");
-        if (onWorker) cfg.relay = location.origin;   // same site as the page: no address needed
-        return cfg;
-    }
-    function saveConfig(cfg) {
-        try { localStorage.setItem(CONFIG_KEY, JSON.stringify({ relay: cfg.relay || "", token: cfg.token || "" })); } catch (e) {}
+    let lastId = null;
+    try { const v = localStorage.getItem(KEY); if (v !== null) lastId = Number(v); } catch (e) {}
+    function saveLastId() { try { localStorage.setItem(KEY, String(lastId)); } catch (e) {} }
+
+    function take(item) {
+        if (lastId !== null && item.id <= lastId) return;   // already shown
+        lastId = item.id;
+        saveLastId();
+        addLine(item.text);
     }
 
-    let sess = null;
-
-    function stop() {
-        if (!sess) return;
-        sess.dead = true;
-        clearInterval(sess.pingTimer);
-        clearTimeout(sess.fallbackTimer);
-        clearTimeout(sess.hintTimer);
-        clearInterval(sess.liveTimer);
-        clearInterval(sess.polling);
-        try { if (sess.socket) sess.socket.close(); } catch (e) {}
-        if (sess.frame) { try { sess.frame.remove(); } catch (e) {} }
-        sess = null;
+    function handleItems(d) {
+        if (lastId !== null && d.latest < lastId) lastId = null;   // the relay was reset
+        const first = lastId === null;
+        let items = d.items || [];
+        if (first) {
+            items = items.slice(-10);   // first visit: show the last 10 lines
+            if (!items.length) { lastId = d.latest; saveLastId(); return; }
+        }
+        items.forEach(take);
     }
 
-    function start(cfg) {
-        stop();
-        if (!cfg.relay || !cfg.token) { setStatus("none"); return; }
-
-        const base = cfg.relay.trim().replace(/\/+$/, "");
-        let origin;
-        try { origin = new URL(base).origin; } catch (e) { setStatus("none"); say("That relay address does not look right."); return; }
-
-        const token = cfg.token.trim();
-        const key = "relayLastId:" + token.slice(0, 8);
-        const s = { dead: false, socket: null, polling: null, frame: null, pingTimer: null, failures: 0, lastId: null, origin: origin };
-        sess = s;
-        try { const v = localStorage.getItem(key); if (v !== null) s.lastId = Number(v); } catch (e) {}
-
-        function restoreScroll() {
-            try {
-                const sv = JSON.parse(sessionStorage.getItem("liveScroll") || "null");
-                if (sv && !sv.atBottom) window.scrollTo(0, sv.y);
-            } catch (e) {}
-        }
-        function saveScroll() {
-            try {
-                const atBottom = document.documentElement.scrollHeight - (window.scrollY + window.innerHeight) < 80;
-                sessionStorage.setItem("liveScroll", JSON.stringify({ y: window.scrollY, atBottom: atBottom }));
-            } catch (e) {}
-        }
-        function liveTick() {
-            if (s.dead) return;
-            if (s.transportOk) { try { sessionStorage.removeItem(LIVE_KEY); } catch (e) {} return; }
-            if (s.badToken) return;
-            let flagged = false;
-            try { flagged = !!sessionStorage.getItem(LIVE_KEY); } catch (e) {}
-            if (Date.now() - loadedAt < (flagged ? 3000 : 8000)) return;
-            try { sessionStorage.setItem(LIVE_KEY, "1"); } catch (e) {}
-            setStatus("reload");
-            const ae = document.activeElement;
-            const typing = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName);
-            const selecting = window.getSelection && String(window.getSelection()).length > 0;
-            if (document.hidden || typing || selecting || settingsPanel.classList.contains("open")) return;
-            saveScroll();
-            location.reload();
-        }
-
-        function saveLastId() { try { localStorage.setItem(key, String(s.lastId)); } catch (e) {} }
-
-        function take(item) {
-            if (s.lastId !== null && item.id <= s.lastId) return;   // already shown
-            s.lastId = item.id;
-            saveLastId();
-            addLine(item.text);
-        }
-
-        function handleHistory(d) {
-            if (s.dead) return;
-            const first = s.lastId === null;
-            let items = d.items || [];
-            if (first) {
-                items = items.slice(-10);   // first visit: show the last 10 lines
-                if (!items.length) { s.lastId = d.latest; saveLastId(); return; }
-            }
-            items.forEach(take);
-        }
-
-        function badToken() {
-            if (s.dead) return;
-            s.badToken = true;
-            setStatus("off");
-            say("The relay rejected the token (403). Check it for typing mistakes (l vs I, 0 vs O), or copy and paste it.");
-        }
-
-        function catchUp() {
-            if (s.dead) return;
-            const url = base + "/history?t=" + encodeURIComponent(token) + "&since=" + (s.lastId === null ? 0 : s.lastId);
-            fetch(url).then((r) => {
-                if (r.status === 403) { badToken(); return null; }
-                return r.json();
-            }).then((d) => {
-                if (!d || s.dead) return;
-                s.badToken = false;
-                s.transportOk = true;
-                if (!(s.socket && s.socket.readyState === 1)) setStatus("poll");
-                handleHistory(d);
-            }).catch(() => {
-                if (!s.dead && !s.badToken) say("Could not reach the relay. Check the address and your connection.");
-            });
-        }
-
-        function frameUrl() {
-            return base + "/frame?t=" + encodeURIComponent(token) + "&since=" + (s.lastId === null ? 0 : s.lastId);
-        }
-        function startFrame() {
-            if (s.frame || s.dead) return;
-            const f = document.createElement("iframe");
-            f.setAttribute("aria-hidden", "true");
-            f.style.cssText = "position:absolute;width:1px;height:1px;border:0;opacity:0;pointer-events:none";
-            f.src = frameUrl();
-            document.body.appendChild(f);
-            s.frame = f;
-        }
-        function stopFrame() {
-            if (s.frame) { try { s.frame.remove(); } catch (e) {} s.frame = null; }
-        }
-        function startPolling() {
-            if (s.polling || s.dead) return;
-            s.polling = setInterval(() => { if (!document.hidden) catchUp(); }, 2000);
-            catchUp();
-        }
-        function stopPolling() {
-            if (s.polling) { clearInterval(s.polling); s.polling = null; }
-        }
-
-        function connect() {
-            if (s.dead || (s.socket && s.socket.readyState < 2)) return;
-            let opened = false;
-            let sock;
-            try { sock = new WebSocket(base.replace(/^http/, "ws") + "/ws?t=" + encodeURIComponent(token)); }
-            catch (e) { s.failures += 1; if (s.failures >= 2) { startPolling(); startFrame(); } return; }
-            s.socket = sock;
-            sock.onopen = () => {
-                if (s.dead) return;
-                opened = true; s.failures = 0; s.transportOk = true;
-                stopPolling(); stopFrame();
-                setStatus("ws");
-                say("Connected.");
-                catchUp();
-            };
-            sock.onmessage = (e) => {
-                if (s.dead || e.data === "pong") return;
-                try { take(JSON.parse(e.data)); } catch (x) {}
-            };
-            sock.onclose = () => {
-                if (s.dead) return;
-                if (!opened) {
-                    s.failures += 1;
-                    if (s.failures >= 2) { startPolling(); startFrame(); } else setStatus("off");
-                } else {
-                    setStatus(s.polling ? "poll" : "off");
-                }
-                setTimeout(connect, s.polling ? 15000 : 2000);
-            };
-            sock.onerror = () => { try { sock.close(); } catch (e) {} };
-        }
-
-        s.onFrame = (d) => {
-            s.transportOk = true;
-            if (!(s.socket && s.socket.readyState === 1)) setStatus("frame");
-            handleHistory(d);
-        };
-        s.onExt = (d) => {
-            s.transportOk = true;
-            setStatus("ext");
-            handleHistory(d);
-        };
-        s.wake = () => {
-            connect();
-            catchUp();
-            if (s.frame) s.frame.src = frameUrl();
-        };
-
-        if (PRE && PRE.items) {
-            PRE.items.slice(-60).forEach((it) => addLine(it.text));
-            if (typeof PRE.latest === "number") { s.lastId = PRE.latest; saveLastId(); }
-            restoreScroll();
-            s.liveTimer = setInterval(liveTick, 1000);
-        } else {
-            s.hintTimer = setTimeout(() => {
-                if (s.dead || s.transportOk || s.badToken) return;
-                liveLink.href = base + "/live?t=" + encodeURIComponent(token);
-                liveLink.style.display = "inline-block";
-                say("Your browser may be blocking the live connection. Try reload mode below.");
-            }, 12000);
-        }
-        setStatus("off");
-        say("Connecting\u2026");
-        connect();
-        catchUp();   // also verifies the token right away
-        s.fallbackTimer = setTimeout(() => {
-            if (!s.dead && !(s.socket && s.socket.readyState === 1)) { startPolling(); startFrame(); }
-        }, 4000);
-        s.pingTimer = setInterval(() => { if (s.socket && s.socket.readyState === 1) s.socket.send("ping"); }, 25000);
-    }
-
+    let heard = false;
     window.addEventListener("message", (e) => {
-        if (!sess) return;
+        if (e.source !== window) return;
         const d = e.data;
-        if (!d || d.texthookerRelay !== 1 || e.origin !== sess.origin) return;
-        sess.onFrame(d);
-    });
-    window.addEventListener("message", (e) => {
-        // Lines handed over by the Orion "Texthooker Relay Receiver" extension.
-        if (!sess || e.source !== window) return;
-        const d = e.data;
-        if (!d || d.source !== "texthooker-extension" || d.type !== "ITEMS") return;
-        sess.onExt(d);
-    });
-    document.addEventListener("visibilitychange", () => {
-        if (!document.hidden && sess) sess.wake();
+        if (!d || d.source !== "texthooker-extension") return;
+        heard = true;
+        if (d.type === "ITEMS") {
+            setStatus("ok"); say("");
+            handleItems(d);
+        } else if (d.type === "STATUS") {
+            if (d.ok) { setStatus("ok"); say(""); }
+            else { setStatus("err"); say(d.text || "The extension reported a problem."); }
+        }
     });
 
-    /* ----- Connection panel ----- */
-    if (onWorker) relayRow.style.display = "none";
-
-    function openSettings() {
-        if (!settingsPanel.classList.contains("open")) settingsBtn.click();
-    }
-    pill.addEventListener("click", () => settingsBtn.click());
-
-    connectBtn.addEventListener("click", () => {
-        const cfg = { relay: onWorker ? location.origin : relayInput.value.trim(), token: tokenInput.value.trim() };
-        if (!cfg.relay || !cfg.token) { say("Enter the relay address and the token."); return; }
-        saveConfig(cfg);
-        say("Connecting\u2026");
-        start(cfg);
-    });
+    setStatus("wait");
+    setTimeout(() => {
+        if (heard) return;
+        setStatus("wait");
+        say("The Texthooker for Orion extension was not detected. Install it, allow it on this site, then reload this page.");
+    }, 4000);
 
     replayBtn.addEventListener("click", () => {
-        const cfg = loadConfig();
-        if (!cfg.relay || !cfg.token) { say("Connect first."); return; }
-        try { localStorage.removeItem("relayLastId:" + cfg.token.trim().slice(0, 8)); } catch (e) {}
+        try { localStorage.removeItem(KEY); } catch (e) {}
+        lastId = null;
+        window.postMessage({ source: "texthooker-page", type: "RESET" }, "*");
         say("Loading the last 10 lines\u2026");
-        start(cfg);
     });
-
-    const initial = loadConfig();
-    relayInput.value = initial.relay || "";
-    tokenInput.value = initial.token || "";
-    if (initial.relay && initial.token) {
-        saveConfig(initial);
-        start(initial);
-    } else {
-        setStatus("none");
-        say("Enter your relay address and token, then tap Connect.");
-        openSettings();
-    }
 })();
 
 /* Chrome throttles background tabs, so refresh the scroll position when coming back. */
