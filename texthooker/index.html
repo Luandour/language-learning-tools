@@ -859,6 +859,8 @@ window.addEventListener("message", (event) => {
     const storageKey = "relayLastId:" + token.slice(0, 8);
     let socket = null;
     let lastId = null;
+    const baseTitle = document.title;
+    function setStatus(on) { document.title = (on ? "\u25CF " : "\u25CB ") + baseTitle; }
 
     try {
         const saved = localStorage.getItem(storageKey);
@@ -877,13 +879,18 @@ window.addEventListener("message", (event) => {
     }
 
     function catchUp() {
+        const first = lastId === null;
         const url = base + "/history?t=" + encodeURIComponent(token) +
-            (lastId === null ? "" : "&since=" + lastId);
+            "&since=" + (first ? 0 : lastId);
         fetch(url)
             .then((r) => r.json())
             .then((d) => {
-                if (lastId === null) { lastId = d.latest; saveLastId(); return; }  // first visit: start from now
-                (d.items || []).forEach(take);
+                let items = d.items || [];
+                if (first) {
+                    items = items.slice(-10);   // first visit: show the last 10 lines
+                    if (!items.length) { lastId = d.latest; saveLastId(); return; }
+                }
+                items.forEach(take);
             })
             .catch(() => {});
     }
@@ -891,12 +898,12 @@ window.addEventListener("message", (event) => {
     function connect() {
         if (socket && socket.readyState < 2) return;
         socket = new WebSocket(base.replace(/^http/, "ws") + "/ws?t=" + encodeURIComponent(token));
-        socket.onopen = catchUp;
+        socket.onopen = () => { setStatus(true); catchUp(); };
         socket.onmessage = (e) => {
             if (e.data === "pong") return;
             try { take(JSON.parse(e.data)); } catch (x) {}
         };
-        socket.onclose = () => setTimeout(connect, 2000);
+        socket.onclose = () => { setStatus(false); setTimeout(connect, 2000); };
         socket.onerror = () => { try { socket.close(); } catch (e) {} };
     }
 
