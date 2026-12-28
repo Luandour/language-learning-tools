@@ -945,6 +945,7 @@ inputBar.addEventListener("keydown", (event) => {
         if (!sess) return;
         sess.dead = true;
         clearInterval(sess.pingTimer);
+        clearTimeout(sess.fallbackTimer);
         clearInterval(sess.polling);
         try { if (sess.socket) sess.socket.close(); } catch (e) {}
         if (sess.frame) { try { sess.frame.remove(); } catch (e) {} }
@@ -985,10 +986,27 @@ inputBar.addEventListener("keydown", (event) => {
             items.forEach(take);
         }
 
+        function badToken() {
+            if (s.dead) return;
+            s.badToken = true;
+            setStatus("off");
+            say("The relay rejected the token (403). Check it for typing mistakes (l vs I, 0 vs O), or copy and paste it.");
+        }
+
         function catchUp() {
             if (s.dead) return;
             const url = base + "/history?t=" + encodeURIComponent(token) + "&since=" + (s.lastId === null ? 0 : s.lastId);
-            fetch(url).then((r) => r.json()).then(handleHistory).catch(() => {});
+            fetch(url).then((r) => {
+                if (r.status === 403) { badToken(); return null; }
+                return r.json();
+            }).then((d) => {
+                if (!d || s.dead) return;
+                s.badToken = false;
+                if (!(s.socket && s.socket.readyState === 1)) setStatus("poll");
+                handleHistory(d);
+            }).catch(() => {
+                if (!s.dead && !s.badToken) say("Could not reach the relay. Check the address and your connection.");
+            });
         }
 
         function frameUrl() {
@@ -1008,7 +1026,6 @@ inputBar.addEventListener("keydown", (event) => {
         }
         function startPolling() {
             if (s.polling || s.dead) return;
-            setStatus("poll");
             s.polling = setInterval(() => { if (!document.hidden) catchUp(); }, 2000);
             catchUp();
         }
@@ -1059,7 +1076,12 @@ inputBar.addEventListener("keydown", (event) => {
         };
 
         setStatus("off");
+        say("Connecting\u2026");
         connect();
+        catchUp();   // also verifies the token right away
+        s.fallbackTimer = setTimeout(() => {
+            if (!s.dead && !(s.socket && s.socket.readyState === 1)) { startPolling(); startFrame(); }
+        }, 4000);
         s.pingTimer = setInterval(() => { if (s.socket && s.socket.readyState === 1) s.socket.send("ping"); }, 25000);
     }
 
