@@ -839,15 +839,12 @@ inputBar.addEventListener("keydown", (event) => {
 });
 
 /* ---------- Incoming lines (desktop extension) ---------- */
-
-/* 1. Desktop browser extension (YouTube captions / mpv) via the page bridge. */
 window.addEventListener("message", (event) => {
     if (event.source !== window || event.origin !== location.origin) return;
     const data = event.data;
     if (!data || data.source !== "texthooker-native-bridge" || data.type !== "CAPTION") return;
     if (typeof data.text === "string") addLine(data.text);
 });
-
 
 /* Chrome throttles background tabs, so refresh the scroll position when coming back. */
 document.addEventListener("visibilitychange", () => {
