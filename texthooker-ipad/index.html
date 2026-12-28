@@ -438,7 +438,7 @@ document.documentElement.dataset.theme = resolveTheme();
     }
     #connPill:hover { background: var(--surface-hover); color: var(--text); }
     #connPill .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--text-muted); }
-    #connPill[data-mode="ws"] .dot { background: #3ecf8e; }
+    #connPill[data-mode="ws"] .dot, #connPill[data-mode="ext"] .dot { background: #3ecf8e; }
     #connPill[data-mode="poll"] .dot, #connPill[data-mode="frame"] .dot, #connPill[data-mode="reload"] .dot { background: #f5b942; }
     #connPill[data-mode="off"] .dot { background: #ef5350; }
     .connInput {
@@ -922,6 +922,7 @@ inputBar.addEventListener("keydown", (event) => {
         ws:    ["\u25CF", "Live"],
         poll:  ["\u25D0", "Polling"],
         frame: ["\u25D1", "Frame mode"],
+        ext:   ["\u25C6", "Extension"],
         off:   ["\u25CB", "Offline"],
         reload:["\u25D4", "Reload mode"],
         none:  ["\u25CB", "Not set up"]
@@ -1109,6 +1110,11 @@ inputBar.addEventListener("keydown", (event) => {
             if (!(s.socket && s.socket.readyState === 1)) setStatus("frame");
             handleHistory(d);
         };
+        s.onExt = (d) => {
+            s.transportOk = true;
+            setStatus("ext");
+            handleHistory(d);
+        };
         s.wake = () => {
             connect();
             catchUp();
@@ -1143,6 +1149,13 @@ inputBar.addEventListener("keydown", (event) => {
         const d = e.data;
         if (!d || d.texthookerRelay !== 1 || e.origin !== sess.origin) return;
         sess.onFrame(d);
+    });
+    window.addEventListener("message", (e) => {
+        // Lines handed over by the Orion "Texthooker Relay Receiver" extension.
+        if (!sess || e.source !== window) return;
+        const d = e.data;
+        if (!d || d.source !== "texthooker-extension" || d.type !== "ITEMS") return;
+        sess.onExt(d);
     });
     document.addEventListener("visibilitychange", () => {
         if (!document.hidden && sess) sess.wake();
