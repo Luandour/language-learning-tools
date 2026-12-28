@@ -439,7 +439,7 @@ document.documentElement.dataset.theme = resolveTheme();
     #connPill:hover { background: var(--surface-hover); color: var(--text); }
     #connPill .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--text-muted); }
     #connPill[data-mode="ws"] .dot { background: #3ecf8e; }
-    #connPill[data-mode="poll"] .dot, #connPill[data-mode="frame"] .dot { background: #f5b942; }
+    #connPill[data-mode="poll"] .dot, #connPill[data-mode="frame"] .dot, #connPill[data-mode="reload"] .dot { background: #f5b942; }
     #connPill[data-mode="off"] .dot { background: #ef5350; }
     .connInput {
         display: block; width: 100%; margin: 4px 0 10px; padding: 11px 12px;
@@ -454,6 +454,7 @@ document.documentElement.dataset.theme = resolveTheme();
         font: 600 15px var(--ui-font); cursor: pointer;
     }
     #connMsg { min-height: 1.3em; }
+    .connLink { display: none; margin-top: 6px; color: var(--accent); font: 600 15px var(--ui-font); }
     #settings { max-height: calc(100dvh - 96px); -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
     @media (max-width: 560px) { #connPillText { display: none; } }
     @media (pointer: coarse) {
@@ -511,6 +512,7 @@ document.documentElement.dataset.theme = resolveTheme();
             <button id="replayBtn" type="button">Show last 10 lines</button>
         </div>
         <p class="hint" id="connMsg"></p>
+        <a class="connLink" id="liveLink" href="#">Open reload mode (for browsers that block the live connection)</a>
     </div>
 
     <div class="group">
@@ -909,6 +911,10 @@ inputBar.addEventListener("keydown", (event) => {
     const connMsg = document.getElementById("connMsg");
     const settingsPanel = document.getElementById("settings");
     const settingsBtn = document.getElementById("settingsToggle");
+    const liveLink = document.getElementById("liveLink");
+    const PRE = window.__RELAY_LIVE__ || null;   // lines embedded by the Worker in reload mode
+    const LIVE_KEY = "texthookerLiveReload";
+    const loadedAt = Date.now();
     const baseTitle = document.title;
     const onWorker = location.hostname.endsWith(".workers.dev");
 
@@ -917,6 +923,7 @@ inputBar.addEventListener("keydown", (event) => {
         poll:  ["\u25D0", "Polling"],
         frame: ["\u25D1", "Frame mode"],
         off:   ["\u25CB", "Offline"],
+        reload:["\u25D4", "Reload mode"],
         none:  ["\u25CB", "Not set up"]
     };
     function setStatus(mode) {
@@ -946,6 +953,8 @@ inputBar.addEventListener("keydown", (event) => {
         sess.dead = true;
         clearInterval(sess.pingTimer);
         clearTimeout(sess.fallbackTimer);
+        clearTimeout(sess.hintTimer);
+        clearInterval(sess.liveTimer);
         clearInterval(sess.polling);
         try { if (sess.socket) sess.socket.close(); } catch (e) {}
         if (sess.frame) { try { sess.frame.remove(); } catch (e) {} }
@@ -965,6 +974,35 @@ inputBar.addEventListener("keydown", (event) => {
         const s = { dead: false, socket: null, polling: null, frame: null, pingTimer: null, failures: 0, lastId: null, origin: origin };
         sess = s;
         try { const v = localStorage.getItem(key); if (v !== null) s.lastId = Number(v); } catch (e) {}
+
+        function restoreScroll() {
+            try {
+                const sv = JSON.parse(sessionStorage.getItem("liveScroll") || "null");
+                if (sv && !sv.atBottom) window.scrollTo(0, sv.y);
+            } catch (e) {}
+        }
+        function saveScroll() {
+            try {
+                const atBottom = document.documentElement.scrollHeight - (window.scrollY + window.innerHeight) < 80;
+                sessionStorage.setItem("liveScroll", JSON.stringify({ y: window.scrollY, atBottom: atBottom }));
+            } catch (e) {}
+        }
+        function liveTick() {
+            if (s.dead) return;
+            if (s.transportOk) { try { sessionStorage.removeItem(LIVE_KEY); } catch (e) {} return; }
+            if (s.badToken) return;
+            let flagged = false;
+            try { flagged = !!sessionStorage.getItem(LIVE_KEY); } catch (e) {}
+            if (Date.now() - loadedAt < (flagged ? 3000 : 8000)) return;
+            try { sessionStorage.setItem(LIVE_KEY, "1"); } catch (e) {}
+            setStatus("reload");
+            const ae = document.activeElement;
+            const typing = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName);
+            const selecting = window.getSelection && String(window.getSelection()).length > 0;
+            if (document.hidden || typing || selecting || settingsPanel.classList.contains("open")) return;
+            saveScroll();
+            location.reload();
+        }
 
         function saveLastId() { try { localStorage.setItem(key, String(s.lastId)); } catch (e) {} }
 
@@ -1002,6 +1040,7 @@ inputBar.addEventListener("keydown", (event) => {
             }).then((d) => {
                 if (!d || s.dead) return;
                 s.badToken = false;
+                s.transportOk = true;
                 if (!(s.socket && s.socket.readyState === 1)) setStatus("poll");
                 handleHistory(d);
             }).catch(() => {
@@ -1042,7 +1081,7 @@ inputBar.addEventListener("keydown", (event) => {
             s.socket = sock;
             sock.onopen = () => {
                 if (s.dead) return;
-                opened = true; s.failures = 0;
+                opened = true; s.failures = 0; s.transportOk = true;
                 stopPolling(); stopFrame();
                 setStatus("ws");
                 say("Connected.");
@@ -1066,6 +1105,7 @@ inputBar.addEventListener("keydown", (event) => {
         }
 
         s.onFrame = (d) => {
+            s.transportOk = true;
             if (!(s.socket && s.socket.readyState === 1)) setStatus("frame");
             handleHistory(d);
         };
@@ -1075,6 +1115,19 @@ inputBar.addEventListener("keydown", (event) => {
             if (s.frame) s.frame.src = frameUrl();
         };
 
+        if (PRE && PRE.items) {
+            PRE.items.slice(-60).forEach((it) => addLine(it.text));
+            if (typeof PRE.latest === "number") { s.lastId = PRE.latest; saveLastId(); }
+            restoreScroll();
+            s.liveTimer = setInterval(liveTick, 1000);
+        } else {
+            s.hintTimer = setTimeout(() => {
+                if (s.dead || s.transportOk || s.badToken) return;
+                liveLink.href = base + "/live?t=" + encodeURIComponent(token);
+                liveLink.style.display = "inline-block";
+                say("Your browser may be blocking the live connection. Try reload mode below.");
+            }, 12000);
+        }
         setStatus("off");
         say("Connecting\u2026");
         connect();
