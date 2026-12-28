@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Texthooker</title>
+<title>Texthooker (PC)</title>
 
 <!-- Fonts load from Google Fonts when online; the stacks below fall back to system fonts when offline. -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -524,7 +524,7 @@ document.documentElement.dataset.theme = resolveTheme();
 
 <div id="empty">
     <strong>Waiting for text</strong>
-    Captions from YouTube, mpv or Yoru appear here. You can also type or paste a line above.
+    Captions from YouTube or mpv appear here (needs the desktop extension). You can also type or paste a line above.
 </div>
 
 <button id="bottomButton" type="button" aria-label="Jump to the latest line">
@@ -838,7 +838,7 @@ inputBar.addEventListener("keydown", (event) => {
     }
 });
 
-/* ---------- Incoming lines ---------- */
+/* ---------- Incoming lines (desktop extension) ---------- */
 
 /* 1. Desktop browser extension (YouTube captions / mpv) via the page bridge. */
 window.addEventListener("message", (event) => {
@@ -848,71 +848,6 @@ window.addEventListener("message", (event) => {
     if (typeof data.text === "string") addLine(data.text);
 });
 
-/* 2. Relay (Cloudflare Worker): used when the URL has ?relay=...&t=... (iPad / Orion). */
-(function () {
-    const params = new URLSearchParams(location.search);
-    const relay = params.get("relay");
-    const token = params.get("t");
-    if (!relay || !token) return;
-
-    const base = relay.replace(/\/$/, "");
-    const storageKey = "relayLastId:" + token.slice(0, 8);
-    let socket = null;
-    let lastId = null;
-    const baseTitle = document.title;
-    function setStatus(on) { document.title = (on ? "\u25CF " : "\u25CB ") + baseTitle; }
-
-    try {
-        const saved = localStorage.getItem(storageKey);
-        if (saved !== null) lastId = Number(saved);
-    } catch (e) {}
-
-    function saveLastId() {
-        try { localStorage.setItem(storageKey, String(lastId)); } catch (e) {}
-    }
-
-    function take(item) {
-        if (lastId !== null && item.id <= lastId) return;   // already shown
-        lastId = item.id;
-        saveLastId();
-        addLine(item.text);
-    }
-
-    function catchUp() {
-        const first = lastId === null;
-        const url = base + "/history?t=" + encodeURIComponent(token) +
-            "&since=" + (first ? 0 : lastId);
-        fetch(url)
-            .then((r) => r.json())
-            .then((d) => {
-                let items = d.items || [];
-                if (first) {
-                    items = items.slice(-10);   // first visit: show the last 10 lines
-                    if (!items.length) { lastId = d.latest; saveLastId(); return; }
-                }
-                items.forEach(take);
-            })
-            .catch(() => {});
-    }
-
-    function connect() {
-        if (socket && socket.readyState < 2) return;
-        socket = new WebSocket(base.replace(/^http/, "ws") + "/ws?t=" + encodeURIComponent(token));
-        socket.onopen = () => { setStatus(true); catchUp(); };
-        socket.onmessage = (e) => {
-            if (e.data === "pong") return;
-            try { take(JSON.parse(e.data)); } catch (x) {}
-        };
-        socket.onclose = () => { setStatus(false); setTimeout(connect, 2000); };
-        socket.onerror = () => { try { socket.close(); } catch (e) {} };
-    }
-
-    connect();
-    setInterval(() => { if (socket && socket.readyState === 1) socket.send("ping"); }, 25000);
-    document.addEventListener("visibilitychange", () => {
-        if (!document.hidden) { connect(); catchUp(); }
-    });
-})();
 
 /* Chrome throttles background tabs, so refresh the scroll position when coming back. */
 document.addEventListener("visibilitychange", () => {
