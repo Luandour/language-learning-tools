@@ -4,9 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Texthooker (iPad)</title>
-<link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png">
-<link rel="icon" type="image/png" sizes="512x512" href="../icon-512.png">
-<link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Texthooker">
@@ -451,6 +448,16 @@ document.documentElement.dataset.theme = resolveTheme();
         font: 600 15px var(--ui-font); cursor: pointer;
     }
     #connMsg { min-height: 1.3em; }
+    #connToast {
+        position: fixed; left: 50%; top: 68px; transform: translateX(-50%) translateY(-6px);
+        max-width: min(92vw, 520px); padding: 10px 16px; border-radius: 12px;
+        background: var(--surface, #222); color: var(--text, #eee);
+        border: 1px solid var(--border, #444); box-shadow: 0 8px 28px rgba(0,0,0,.35);
+        font: 500 14px/1.4 var(--ui-font); z-index: 2147483000;
+        opacity: 0; pointer-events: none; transition: opacity .15s, transform .15s;
+    }
+    #connToast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
     #settings { max-height: calc(100dvh - 96px); -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
     @media (max-width: 560px) { #connPillText { display: none; } }
     @media (pointer: coarse) {
@@ -463,13 +470,8 @@ document.documentElement.dataset.theme = resolveTheme();
 
 <body>
 
+<div id="connToast" role="status" aria-live="polite"></div>
 <div id="topBar">
-    <a id="homeLink" class="iconBtn" href="../" aria-label="Back to home page" title="Home">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M4 11l8-7 8 7M6 9.5V20h12V9.5M10 20v-6h4v6"/>
-        </svg>
-    </a>
-
     <input
         id="inputBar"
         type="text"
@@ -912,42 +914,91 @@ inputBar.addEventListener("keydown", (event) => {
     }
     function say(text) { connMsg.textContent = text || ""; }
 
+    const toast = document.getElementById("connToast");
+    let toastTimer = null;
+    function showToast(text, ms) {
+        toast.textContent = text;
+        toast.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toast.classList.remove("show"), ms || 3500);
+    }
+
     let lastId = null;
     try { const v = localStorage.getItem(KEY); if (v !== null) lastId = Number(v); } catch (e) {}
     function saveLastId() { try { localStorage.setItem(KEY, String(lastId)); } catch (e) {} }
 
     function take(item) {
-        if (lastId !== null && item.id <= lastId) return;   // already shown
+        if (lastId !== null && item.id <= lastId) return false;   // already shown
         lastId = item.id;
         saveLastId();
         addLine(item.text);
+        return true;
     }
 
     function handleItems(d) {
         if (lastId !== null && d.latest < lastId) lastId = null;   // the relay was reset
         const first = lastId === null;
         let items = d.items || [];
+        let added = 0;
         if (first) {
             items = items.slice(-10);   // first visit: show the last 10 lines
-            if (!items.length) { lastId = d.latest; saveLastId(); return; }
+            if (!items.length) { lastId = d.latest; saveLastId(); return 0; }
         }
-        items.forEach(take);
+        items.forEach((it) => { if (take(it)) added += 1; });
+        return added;
     }
 
     let heard = false;
+    let lastHeard = 0;      // time of the last answer from the extension
+    let lastCatchUp = 0;    // limits automatic catch-up requests
+    let pending = null;     // a manual check waiting for its answer
+    function finishCheck(text) {
+        if (pending) { clearTimeout(pending); pending = null; }
+        showToast(text);
+    }
+
     window.addEventListener("message", (e) => {
         if (e.source !== window) return;
         const d = e.data;
         if (!d || d.source !== "texthooker-extension") return;
         heard = true;
+        lastHeard = Date.now();
         if (d.type === "ITEMS") {
             setStatus("ok"); say("");
-            handleItems(d);
+            const added = handleItems(d);
+            // The relay is ahead of what this page shows (answers were missed): ask again from the last shown line.
+            if (!d.manual && lastId !== null && d.latest > lastId && Date.now() - lastCatchUp > 1500) {
+                lastCatchUp = Date.now();
+                checkNow(false);
+            }
+            if (d.manual) {
+                finishCheck(added ? "Showing " + added + " new line" + (added === 1 ? "" : "s") + "."
+                                  : "Connected. No new lines yet" + (lastId ? " (last line #" + lastId + ")." : "."));
+            }
         } else if (d.type === "STATUS") {
             if (d.ok) { setStatus("ok"); say(""); }
-            else { setStatus("err"); say(d.text || "The extension reported a problem."); }
+            else {
+                setStatus("err"); say(d.text || "The extension reported a problem.");
+                if (d.manual) finishCheck(d.text || "The extension reported a problem.");
+            }
         }
     });
+
+    /* Ask the extension to check right now, starting from the last line shown. */
+    function checkNow(manual) {
+        window.postMessage({ source: "texthooker-page", type: "POLL", silent: !manual, since: lastId === null ? 0 : lastId }, "*");
+        if (manual) {
+            showToast("Checking\u2026", 8000);
+            clearTimeout(pending);
+            pending = setTimeout(() => {
+                pending = null;
+                setStatus("wait");
+                const msg = "No answer from the extension. Make sure it is enabled and has site access, then reload this page.";
+                say(msg); showToast(msg, 6000);
+            }, 5000);
+        }
+    }
+    pill.addEventListener("click", () => checkNow(true));
 
     setStatus("wait");
     setTimeout(() => {
@@ -956,11 +1007,19 @@ inputBar.addEventListener("keydown", (event) => {
         say("The Texthooker for Orion extension was not detected. Install it, allow it on this site, then reload this page.");
     }, 4000);
 
+    /* Self-heal: if the extension goes quiet while this page is visible, nudge it. */
+    setInterval(() => {
+        if (document.hidden || !heard) return;
+        if (Date.now() - lastHeard > 6000) { setStatus("wait"); checkNow(false); }
+    }, 3000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) checkNow(false); });
+
     replayBtn.addEventListener("click", () => {
         try { localStorage.removeItem(KEY); } catch (e) {}
         lastId = null;
         window.postMessage({ source: "texthooker-page", type: "RESET" }, "*");
         say("Loading the last 10 lines\u2026");
+        checkNow(true);
     });
 })();
 
