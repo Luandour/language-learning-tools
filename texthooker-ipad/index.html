@@ -4,6 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Texthooker (iPad)</title>
+<link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png">
+<link rel="icon" type="image/png" sizes="512x512" href="../icon-512.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Texthooker">
@@ -472,6 +475,12 @@ document.documentElement.dataset.theme = resolveTheme();
 
 <div id="connToast" role="status" aria-live="polite"></div>
 <div id="topBar">
+    <a id="homeLink" class="iconBtn" href="../" aria-label="Back to home page" title="Home">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 11l8-7 8 7M6 9.5V20h12V9.5M10 20v-6h4v6"/>
+        </svg>
+    </a>
+
     <input
         id="inputBar"
         type="text"
@@ -998,7 +1007,12 @@ inputBar.addEventListener("keydown", (event) => {
             }, 5000);
         }
     }
-    pill.addEventListener("click", () => checkNow(true));
+    pill.addEventListener("click", () => {
+        following = true;      // jump to the newest line, and keep following the ones that arrive
+        goToBottom(false);
+        updateFollowing();
+        checkNow(true);
+    });
 
     setStatus("wait");
     setTimeout(() => {
