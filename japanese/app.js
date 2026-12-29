@@ -102,6 +102,8 @@ $("csv").onclick = () => {
 };
 $("cp").onclick = () => navigator.clipboard.writeText(view.map(d => d.w).join("\n")).then(() => { $("cp").textContent = "Copied!"; setTimeout(() => $("cp").textContent = "Copy words", 1200) });
 
+window.tool = { get: () => sources, set: v => { sources = v }, build };   // lets mobile.js bring back the last subtitles
+
 /* ---------- start ---------- */
 $("boot").hidden = false;
 JA.setup().then(() => { $("boot").hidden = true; document.body.classList.add("ready"); render() })
