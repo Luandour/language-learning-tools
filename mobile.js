@@ -1,3 +1,78 @@
+// Phones and tablets close background tabs to save memory, and the page then reloads empty.
+// Keep the imported subtitles, pasted text, settings and scroll position on this device and put them back.
+(() => {
+  const ios = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);   // iPads call themselves Macs
+  const $ = id => document.getElementById(id);
+  if (!ios || !$("src") || !$("tw")) return;
+  const KEY = "saved:" + location.pathname.replace(/index\.html$/, "");
+
+  // Subtitles go in IndexedDB (they can be big); the small view settings go in localStorage.
+  const db = new Promise((ok, no) => {
+    const r = indexedDB.open("rare-words", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("s");
+    r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+  });
+  db.catch(() => {});
+  const store = async (mode, f) => {
+    const t = (await db).transaction("s", mode), r = f(t.objectStore("s"));
+    return new Promise((ok, no) => { t.oncomplete = () => ok(r.result); t.onerror = t.onabort = () => no(t.error) });
+  };
+
+  // The English pages share their variables with this script; the Japanese page is a module and hands them over as window.tool.
+  const tool = () => window.tool || { get: () => sources, set: v => { sources = v }, build: () => build() };
+  let ready = false, timer = 0, viewTimer = 0;
+  const shown = () => !!$("stats").childElementCount;
+
+  const saveSubs = () => {
+    clearTimeout(timer);
+    if (ready) store("readwrite", s => s.put({ sources: tool().get(), text: $("t").value }, KEY)).catch(() => {});
+  };
+  const saveView = () => {
+    clearTimeout(viewTimer);
+    if (!ready) return;
+    const on = document.querySelector("#th th.on");
+    try {
+      localStorage.setItem(KEY, JSON.stringify({ n: $("n").value, g: $("g").checked, po: $("po") ? $("po").checked : null,
+        sort: on && on.dataset.k, asc: !!on && on.classList.contains("asc"), shown: shown(), y: Math.round(scrollY) }));
+    } catch {}
+  };
+  const soon = () => { clearTimeout(timer); timer = setTimeout(saveSubs, 300) };
+  const viewSoon = () => { clearTimeout(viewTimer); viewTimer = setTimeout(saveView, 300) };
+  new MutationObserver(soon).observe($("src"), { childList: true });
+  new MutationObserver(viewSoon).observe($("stats"), { childList: true });
+  $("t").addEventListener("input", soon);
+  addEventListener("scroll", viewSoon, { passive: true });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) { saveSubs(); saveView() } });
+  addEventListener("pagehide", saveView);
+
+  const loaded = () => new Promise(ok => {      // the Japanese page first has to load its dictionary
+    if (!window.tool || document.body.classList.contains("ready")) return ok();
+    const m = new MutationObserver(() => { if (document.body.classList.contains("ready")) { m.disconnect(); ok() } });
+    m.observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  });
+  const restore = async () => {
+    const T = tool(), saved = await store("readonly", s => s.get(KEY)).catch(() => null);
+    let v = null; try { v = JSON.parse(localStorage.getItem(KEY)) } catch {}
+    await loaded();
+    if (T.get().length || shown()) return;      // something new was imported in the meantime: keep that
+    if (v) {
+      if (v.n !== "" && !isNaN(v.n)) $("n").value = $("r").value = v.n;
+      $("g").checked = v.g; if ($("po") && v.po != null) $("po").checked = v.po;
+      const th = [...document.querySelectorAll("#th th[data-k]")].find(h => h.dataset.k === v.sort);
+      if (th) for (let i = 0; i < 2 && !(th.classList.contains("on") && th.classList.contains("asc") === v.asc); i++) th.click();
+    }
+    if (!saved) return;
+    if (saved.text && !$("t").value) { $("t").value = saved.text; $("t").dispatchEvent(new Event("input")) }
+    if (!saved.sources.length && !(saved.text && v && v.shown)) return;
+    T.set(saved.sources);
+    await T.build();
+    if (v && v.y && scrollY < 5) scrollTo(0, v.y);
+  };
+  const start = () => restore().catch(() => {}).finally(() => { ready = true; saveSubs(); saveView() });
+  if (document.readyState === "loading") addEventListener("DOMContentLoaded", start); else start();
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+})();
+
 // Touch-screen fixes only. On computers with a mouse this file does nothing.
 (() => {
   if (!matchMedia("(hover: none) and (pointer: coarse)").matches) return;
