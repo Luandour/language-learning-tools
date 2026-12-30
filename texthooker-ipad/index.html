@@ -752,14 +752,6 @@ function updatePrefs(changes) {
     savePrefs();
 }
 
-/* Changing size or spacing shifts the layout, so stay on the latest line if we were following. */
-function keepPosition() {
-    if (following) {
-        goToBottom(false);
-    }
-    updateFollowing();
-}
-
 darkQuery.addEventListener("change", () => {
     if (prefs.theme === "auto") {
         applyPrefs();
@@ -805,8 +797,9 @@ document.getElementById("resetPrefs").addEventListener("click", () => {
 document.getElementById("clearLines").addEventListener("click", () => {
     output.textContent = "";
     output.classList.remove("has-lines");
-    following = true;
-    updateFollowing();
+    latestLine = null;
+    cancelFollow();
+    setFollowing(true);
 });
 
 /* ---------- Settings panel open / close ---------- */
@@ -835,31 +828,95 @@ document.addEventListener("keydown", (event) => {
 
 /* ---------- Scrolling ---------- */
 let following = true;
+let latestLine = null;
+const scroller = document.scrollingElement || document.documentElement;
+let lastTop = scroller.scrollTop;
+let frame = 0;
+let retry = 0;
+let restoring = false;
 
-function isAtBottom() {
-    const distance =
-        document.documentElement.scrollHeight -
-        window.scrollY -
-        window.innerHeight;
-
-    return distance < 50;
+function setFollowing(value) {
+    following = value;
+    bottomButton.style.display = value ? "none" : "flex";
+    if (!value) cancelFollow();
 }
 
-function updateFollowing() {
-    following = isAtBottom();
-    bottomButton.style.display = following ? "none" : "flex";
+function cancelFollow() {
+    cancelAnimationFrame(frame);
+    clearTimeout(retry);
+    frame = retry = 0;
+    restoring = false;
 }
 
-function goToBottom(smooth = false) {
-    window.scrollTo({
-        top: document.documentElement.scrollHeight,
-        behavior: smooth ? "smooth" : "auto"
+function scrollToLatest() {
+    if (document.hidden || !following || !latestLine) return;
+    const end = scroller.scrollHeight - scroller.clientHeight;
+    if (scroller.scrollTop < end - 1) window.scrollTo(0, end);
+    lastTop = scroller.scrollTop;
+}
+
+function keepPosition() {
+    if (document.hidden || !following || !latestLine || frame) return;
+    // One layout and scroll for the whole batch, not one per subtitle.
+    frame = requestAnimationFrame(() => {
+        frame = 0;
+        scrollToLatest();
+        // WebKit can ignore the first scroll while restoring a background tab.
+        if (!retry) {
+            retry = setTimeout(() => {
+                retry = 0;
+                scrollToLatest();
+                restoring = false;
+            }, 180);
+        }
     });
 }
 
-/* ---------- Lines ---------- */
-let latestLine = null;
+function resumeFollowing() {
+    if (document.hidden || !following || !latestLine) return;
+    lastTop = scroller.scrollTop;
+    restoring = true;
+    keepPosition();
+}
 
+function jumpToLatest() {
+    setFollowing(true);
+    resumeFollowing();
+}
+
+window.addEventListener("scroll", () => {
+    if (document.hidden) return;
+    const top = scroller.scrollTop;
+    const nearEnd = scroller.scrollHeight - scroller.clientHeight - top < 50;
+    // New content increases the gap without moving the reader. Only an
+    // upward scroll should pause following, never a failed scroll request.
+    if (nearEnd) setFollowing(true);
+    else if (top < lastTop && !restoring) setFollowing(false);
+    lastTop = top;
+}, { passive: true });
+
+// Let a deliberate scroll interrupt a pending restore, including on iPad.
+function userScroll() {
+    restoring = false;
+    lastTop = scroller.scrollTop;
+}
+window.addEventListener("touchstart", userScroll, { passive: true });
+window.addEventListener("wheel", userScroll, { passive: true });
+window.addEventListener("keydown", userScroll);
+window.addEventListener("resize", keepPosition);
+window.visualViewport?.addEventListener("resize", keepPosition);
+if (typeof ResizeObserver !== "undefined") new ResizeObserver(keepPosition).observe(output);
+
+document.addEventListener("visibilitychange", () => {
+    if (document.hidden) cancelFollow();
+    else resumeFollowing();
+});
+window.addEventListener("pagehide", cancelFollow);
+window.addEventListener("pageshow", resumeFollowing);
+window.addEventListener("focus", resumeFollowing);
+bottomButton.addEventListener("click", jumpToLatest);
+
+/* ---------- Lines ---------- */
 function addLine(text) {
     if (!text.trim()) {
         return;
@@ -877,19 +934,8 @@ function addLine(text) {
     output.classList.add("has-lines");
     latestLine = line;
 
-    if (following) {
-        goToBottom(false);
-    }
-
-    updateFollowing();
+    keepPosition();
 }
-
-window.addEventListener("scroll", updateFollowing);
-
-bottomButton.addEventListener("click", () => {
-    following = true;
-    goToBottom(true);
-});
 
 inputBar.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && !event.isComposing) {
@@ -1008,9 +1054,7 @@ inputBar.addEventListener("keydown", (event) => {
         }
     }
     pill.addEventListener("click", () => {
-        following = true;      // jump to the newest line, and keep following the ones that arrive
-        goToBottom(false);
-        updateFollowing();
+        jumpToLatest();
         checkNow(true);
     });
 
@@ -1037,27 +1081,7 @@ inputBar.addEventListener("keydown", (event) => {
     });
 })();
 
-/* Chrome throttles background tabs, so refresh the scroll position when coming back. */
-document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) {
-        if (following) {
-            goToBottom(false);
-        }
-
-        updateFollowing();
-    }
-});
-
-window.addEventListener("pageshow", () => {
-    if (following) {
-        goToBottom(false);
-    }
-
-    updateFollowing();
-});
-
 applyPrefs();
-updateFollowing();
 </script>
 
 </body>
