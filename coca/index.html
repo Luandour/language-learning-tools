@@ -122,6 +122,27 @@ function clitic(t){t=t.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCa
 const PRON=new Set("i we you he she it they me him us them".split(" "));
 
 /* ---------- subtitle parsing ---------- */
+/* Subtitle files are not necessarily UTF-8. Decode bytes before parsing. */
+async function readSubtitleText(file){
+ const bytes=new Uint8Array(await file.arrayBuffer());
+ // A BOM is authoritative. TextDecoder strips it from the decoded text.
+ if(bytes[0]===0xff&&bytes[1]===0xfe)return new TextDecoder("utf-16le").decode(bytes);
+ if(bytes[0]===0xfe&&bytes[1]===0xff)return new TextDecoder("utf-16be").decode(bytes);
+ if(bytes[0]===0xef&&bytes[1]===0xbb&&bytes[2]===0xbf)return new TextDecoder("utf-8").decode(bytes);
+ // Some editors omit the UTF-16 BOM. ASS/SRT/VTT have ASCII structure,
+ // so a strong alternating-NUL pattern identifies the byte order.
+ const n=Math.min(bytes.length,8192)&~1;let even=0,odd=0;
+ for(let i=0;i<n;i+=2){if(bytes[i]===0)even++;if(bytes[i+1]===0)odd++}
+ if(n>=16){
+  if(odd>=8&&odd>n/10&&odd>even*4)return new TextDecoder("utf-16le").decode(bytes);
+  if(even>=8&&even>n/10&&even>odd*4)return new TextDecoder("utf-16be").decode(bytes);
+ }
+ // Keep valid UTF-8 exactly as before. Handle common older English
+ // subtitle files without corrupting Unicode or inventing characters.
+ try{return new TextDecoder("utf-8",{fatal:true}).decode(bytes)}
+ catch(_){return new TextDecoder("windows-1252").decode(bytes)}
+}
+
 const cueClean=s=>s.replace(/<[^>]*>|\{[^}]*\}/g,"").replace(/\[[^\]]*\]|\([^)]*\)|[♪♫]/g," ").replace(/\\[Nn]/g," ").replace(/\u2019/g,"'").replace(/[ \t]+/g," ");
 const secs=s=>{const p=s.trim().replace(",",".").split(":").map(parseFloat);while(p.length<3)p.unshift(0);return p[0]*3600+p[1]*60+p[2]};
 const fmt=t=>{if(t==null)return"—";t=Math.floor(t);const h=Math.floor(t/3600),m=Math.floor(t%3600/60),s=t%60;return(h?h+":"+String(m).padStart(2,"0"):m)+":"+String(s).padStart(2,"0")};
@@ -243,7 +264,7 @@ function build(){CUES=[];names=[];const all=[...sources],p=$("t").value.trim();i
  all.forEach((s,i)=>{names.push(s.name);for(const c of s.cues||parseSubs(s.raw,i))CUES.push({f:i,t:c.t,text:c.text})});data=analyse($("g").checked);chips();render()}
 async function addFiles(files){for(const f of files){
  if(/\.(mkv|webm|mp4|m4v|mov)$/i.test(f.name)||/^video\//.test(f.type)){await addVideo(f);continue}
- const raw=await f.text();sources=sources.filter(s=>s.name!==f.name);sources.push({name:f.name,raw})}build()}
+ const raw=await readSubtitleText(f);sources=sources.filter(s=>s.name!==f.name);sources.push({name:f.name,raw})}build()}
 $("f").onchange=e=>{addFiles(e.target.files);e.target.value=""};
 $("src").onclick=e=>{const x=e.target.dataset.x;if(x!=null){sources.splice(+x,1);build()}};
 ["dragover","dragenter"].forEach(ev=>document.addEventListener(ev,e=>{e.preventDefault();document.body.classList.add("drop")}));
